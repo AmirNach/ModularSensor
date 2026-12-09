@@ -17,10 +17,46 @@ namespace SensorSystem
         private static readonly List<Vector2> NextPieces = new List<Vector2>();
         private static readonly Vector3[] Corners = new Vector3[8];
 
+        /// <summary>One line drawn while capturing, for drawing it somewhere other than gizmos, such as in a build.</summary>
+        public struct Line
+        {
+            public Vector3 From;
+            public Vector3 To;
+            public Color Color;
+        }
+
+        private static List<Line> _capture;
+        private static Color _color = Color.white;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             Covered.Clear();
+            _capture = null;
+            _color = Color.white;
+        }
+
+        /// <summary>The color of the lines that follow. Use it instead of Gizmos.color, so captured lines get it too.</summary>
+        public static void SetColor(Color color)
+        {
+            _color = color;
+#if UNITY_EDITOR
+            Gizmos.color = color;
+#endif
+        }
+
+        /// <summary>
+        /// Until EndCapture, lines are added to this list instead of drawn as gizmos. This is how the QA overlay draws the
+        /// sensors' visuals in the game, where gizmos do not exist. Nothing is cut out: the overlay's UI is drawn over the game anyway.
+        /// </summary>
+        public static void BeginCapture(List<Line> lines)
+        {
+            _capture = lines;
+        }
+
+        public static void EndCapture()
+        {
+            _capture = null;
         }
 
         /// <summary>Tells the mask which screen areas, in pixels from the bottom left, the owner covers.</summary>
@@ -37,6 +73,12 @@ namespace SensorSystem
         /// <summary>Draws a gizmo line, leaving out the parts that are behind the overlay in the Game view.</summary>
         public static void DrawLine(Vector3 from, Vector3 to)
         {
+            if (_capture != null)
+            {
+                _capture.Add(new Line { From = from, To = to, Color = _color });
+                return;
+            }
+
             Camera camera = Camera.current != null ? Camera.current : Camera.main;
             if (Covered.Count == 0 || camera == null || camera.cameraType != CameraType.Game)
             {
@@ -78,7 +120,9 @@ namespace SensorSystem
         /// <summary>The same shape as Gizmos.DrawFrustum, made of lines that respect the overlay.</summary>
         public static void DrawFrustum(Vector3 position, Quaternion rotation, float verticalFov, float far, float near, float aspect)
         {
+#if UNITY_EDITOR
             Gizmos.matrix = Matrix4x4.identity;
+#endif
 
             float halfTan = Mathf.Tan(verticalFov * 0.5f * Mathf.Deg2Rad);
             for (int plane = 0; plane < 2; plane++)

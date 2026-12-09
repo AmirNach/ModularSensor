@@ -45,12 +45,12 @@ namespace SensorSystem
             _shapes.Add(new Shape { IsCross = true, From = at, Size = size, Color = color });
         }
 
-        /// <summary>Draws every shape. Call it from OnDrawGizmos. Lines stay out from behind the QA overlay.</summary>
+        /// <summary>Draws every shape, as gizmos or into OverlayGizmoMask's capture. Gizmo lines stay out from behind the QA overlay.</summary>
         public void Draw()
         {
             foreach (Shape shape in _shapes)
             {
-                Gizmos.color = shape.Color;
+                OverlayGizmoMask.SetColor(shape.Color);
                 if (!shape.IsCross)
                 {
                     OverlayGizmoMask.DrawLine(shape.From, shape.To);

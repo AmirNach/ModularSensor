@@ -17,35 +17,59 @@ MonoBehaviour:
   _shuffledNumbers: 0
   _refreshRate: 0.5
   Root:
-    rid: 8550116980964196600
-  Injectors: []
+    rid: 8550116983096213737
+  Injectors:
+  - rid: 8550116983096213887
   references:
     version: 2
     RefIds:
-    - rid: 8550116980964196480
+    - rid: 8550116983096213706
       type: {class: WithRaycast, ns: SensorSystem, asm: Sensor.Runtime}
       data:
+        ShowVisual: 1
+        VisualColor: {r: 0.25, g: 0.9, b: 0.35, a: 1}
         RaycastIgnoreLayerMask:
           serializedVersion: 2
           m_Bits: 0
-    - rid: 8550116980964196600
+    - rid: 8550116983096213737
       type: {class: And, ns: SensorSystem, asm: Sensor.Runtime}
       data:
         Children:
-        - rid: 8550116980964196480
-        - rid: 8550116980964196601
-    - rid: 8550116980964196601
-      type: {class: And, ns: SensorSystem, asm: Sensor.Runtime}
+        - rid: 8550116983096213706
+        - rid: 8550116983096213738
+        - rid: 8550116983096213739
+    - rid: 8550116983096213738
+      type: {class: InFrustum, ns: SensorSystem, asm: Sensor.Runtime}
       data:
-        Children:
-        - rid: 8550116980964196602
-        - rid: 8550116980964196603
-    - rid: 8550116980964196602
-      type: {class: InAbsoluteRangesWithProbabilities, ns: SensorSystem, asm: Sensor.Runtime}
-      data:
-        DistanceProbabilities: []
-    - rid: 8550116980964196603
+        ShowVisual: 1
+        VisualColor: {r: 1, g: 0.25, b: 0.25, a: 1}
+        HorizontalFov: 60
+        VerticalFov: 40
+        MinDistance: 0.1
+        MaxDistance: 100
+    - rid: 8550116983096213739
       type: {class: IsAngleClamped, ns: SensorSystem, asm: Sensor.Runtime}
       data:
+        ShowVisual: 1
+        VisualColor: {r: 1, g: 0.8, b: 0.1, a: 1}
         MinAngle: -45
         MaxAngle: 45
+    - rid: 8550116983096213887
+      type: {class: FakeRandomReflectedEntitiesDetections, ns: SensorSystem, asm: Sensor.Runtime}
+      data:
+        MinSpawnIntervalMinutes: 1
+        MaxSpawnIntervalMinutes: 2
+        SpawnTimers: 1
+        SpawnChancePercent: 100
+        FakeTypes:
+        - EntityType: 1
+          PercentOfCreatedFakes: 100
+          Distances:
+          - UpToMeters: 200
+            PercentOfThisType: 20
+          - UpToMeters: 2000
+            PercentOfThisType: 80
+        Unlimited: 1
+        MaxActiveFakes: 5
+        NeverLost: 0
+        LifetimeMinutes: 0

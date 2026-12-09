@@ -33,6 +33,12 @@ namespace SensorSystem
             header.Add(close);
             Add(header);
 
+            // Shown by the QA overlay in builds only. In the Editor the visuals are gizmos.
+            ShowVisualsToggle.AddToClassList("sensor-overlay-visuals");
+            ShowVisualsToggle.tooltip = "Draw the visuals of the conditions with Visual on, as lines in the game.";
+            ShowVisualsToggle.style.display = DisplayStyle.None;
+            Add(ShowVisualsToggle);
+
             _source.AddToClassList("sensor-overlay-source");
             _source.RegisterValueChangedCallback(_ => OnSourcePicked());
             Add(_source);
@@ -45,6 +51,9 @@ namespace SensorSystem
             _content.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             Add(_content);
         }
+
+        /// <summary>Switches the sensors' visuals in the game on and off. Hidden unless the QA overlay shows it.</summary>
+        public Toggle ShowVisualsToggle { get; } = new Toggle("Show visuals in game");
 
         /// <summary>The sensor or detector being shown.</summary>
         public Object Selected { get; private set; }

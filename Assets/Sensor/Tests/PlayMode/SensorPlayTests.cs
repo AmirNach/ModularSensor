@@ -388,6 +388,107 @@ namespace SensorSystem.Tests
             Assert.AreEqual(0, detector.GetCurrentDetections().Count);
         }
 
+        [UnityTest]
+        public IEnumerator Sensor_SwitchedOffAndOnThroughIEnabled_StopsThenResumes()
+        {
+            GameObject target = CreateTarget(InFront);
+            Sensor sensor = CreateSensor(CreateSettings(new InFrustum()));
+            yield return new WaitForSeconds(SettleSeconds);
+
+            ((IEnabled)sensor).SetEnable(false);
+            CollectionAssert.AreEqual(new[] { "new", "lost" }, _events);
+
+            // Off means off: a target moving in and out is not reported.
+            target.transform.position = Behind;
+            yield return new WaitForSeconds(SettleSeconds);
+            target.transform.position = InFront;
+            yield return new WaitForSeconds(SettleSeconds);
+            CollectionAssert.AreEqual(new[] { "new", "lost" }, _events);
+            Assert.AreEqual(0, sensor.GetCurrentDetections().Count);
+
+            ((IEnabled)sensor).SetEnable(true);
+            yield return new WaitForSeconds(SettleSeconds);
+            CollectionAssert.AreEqual(new[] { "new", "lost", "new" }, _events);
+        }
+
+        [UnityTest]
+        public IEnumerator Sensor_GameObjectDeactivatedAndReactivated_StopsThenResumes()
+        {
+            CreateTarget(InFront);
+            Sensor sensor = CreateSensor(CreateSettings(new InFrustum()));
+            yield return new WaitForSeconds(SettleSeconds);
+
+            sensor.gameObject.SetActive(false);
+            CollectionAssert.AreEqual(new[] { "new", "lost" }, _events);
+            yield return new WaitForSeconds(SettleSeconds);
+
+            sensor.gameObject.SetActive(true);
+            yield return new WaitForSeconds(SettleSeconds);
+            CollectionAssert.AreEqual(new[] { "new", "lost", "new" }, _events);
+        }
+
+        [UnityTest]
+        public IEnumerator Sensor_RestartedFromItsOwnEventHandler_KeepsWorking()
+        {
+            GameObject target = CreateTarget(InFront);
+            Sensor sensor = CreateSensor(CreateSettings(new InFrustum()));
+            bool restarted = false;
+            sensor.OnNewDetectionEvent += _ =>
+            {
+                if (restarted) return;
+                restarted = true;
+                ((IEnabled)sensor).SetEnable(false);
+                ((IEnabled)sensor).SetEnable(true);
+            };
+
+            // Any exception logged here fails the test.
+            yield return new WaitForSeconds(SettleSeconds);
+            CollectionAssert.AreEqual(new[] { "new", "lost", "new" }, _events);
+            Assert.AreEqual(1, sensor.GetCurrentDetections().Count);
+
+            target.transform.position = Behind;
+            yield return new WaitForSeconds(SettleSeconds);
+            CollectionAssert.AreEqual(new[] { "new", "lost", "new", "lost" }, _events);
+        }
+
+        [UnityTest]
+        public IEnumerator Detector_SwitchedOffAndOnThroughIEnabled_ReportsLossThenCatchesUp()
+        {
+            CreateTarget(InFront);
+            Sensor sensor = CreateSensor(CreateSettings(new InFrustum()));
+            var detectorEvents = new List<string>();
+            Detector detector = CreateDetector(sensor, detectorEvents);
+            yield return new WaitForSeconds(SettleSeconds);
+
+            ((IEnabled)detector).SetEnable(false);
+            CollectionAssert.AreEqual(new[] { "new", "lost" }, detectorEvents);
+            Assert.AreEqual(0, detector.GetCurrentDetections().Count);
+
+            ((IEnabled)detector).SetEnable(true);
+            CollectionAssert.AreEqual(new[] { "new", "lost", "new" }, detectorEvents);
+            Assert.AreEqual(1, detector.GetCurrentDetections().Count);
+        }
+
+        [UnityTest]
+        public IEnumerator Detector_DisabledAndReEnabled_ResumesWithItsSensors()
+        {
+            GameObject target = CreateTarget(InFront);
+            Sensor sensor = CreateSensor(CreateSettings(new InFrustum()));
+            var detectorEvents = new List<string>();
+            Detector detector = CreateDetector(sensor, detectorEvents);
+            yield return new WaitForSeconds(SettleSeconds);
+
+            detector.enabled = false;
+            detector.enabled = true;
+            Assert.IsTrue(sensor.enabled);
+            yield return new WaitForSeconds(SettleSeconds);
+            CollectionAssert.AreEqual(new[] { "new", "lost", "new" }, detectorEvents);
+
+            target.transform.position = Behind;
+            yield return new WaitForSeconds(SettleSeconds);
+            CollectionAssert.AreEqual(new[] { "new", "lost", "new", "lost" }, detectorEvents);
+        }
+
         private Detector CreateDetector(Sensor sensor, List<string> events)
         {
             var owner = new GameObject("Detector");

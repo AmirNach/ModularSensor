@@ -1,7 +1,9 @@
 {
     "name": "Sensor.Runtime",
     "rootNamespace": "SensorSystem",
-    "references": [],
+    "references": [
+        "Unity.InputSystem"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
@@ -9,6 +11,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "",
+            "define": "SENSOR_INPUT_SYSTEM"
+        }
+    ],
     "noEngineReferences": false
 }

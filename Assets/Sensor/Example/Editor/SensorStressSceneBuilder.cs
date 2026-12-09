@@ -85,7 +85,7 @@ public static class SensorStressSceneBuilder
 
         var controllerObject = new GameObject("Stress Test");
         controllerObject.AddComponent<StressTestController>().Detector = detector;
-        controllerObject.AddComponent<SensorDebugOverlay>();
+        controllerObject.AddComponent<SensorQAOverlay>();
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         Debug.Log($"Stress test scene saved to {ScenePath}. Press Play, move the Objects slider, or press Run benchmark.");

@@ -328,7 +328,8 @@ namespace SensorSystem.Tests
         [Test]
         public void NeverLost_KeepsTheFakes_UntilReset()
         {
-            var injector = Injector(everyMinutes: 1f, lastsMinutes: 1f);
+            // A limit of one, so the timer firing again later cannot add a second fake and hide whether the first was lost.
+            var injector = Injector(everyMinutes: 1f, lastsMinutes: 1f, max: 1);
             injector.NeverLost = true;
 
             Refresh(injector, 0f);

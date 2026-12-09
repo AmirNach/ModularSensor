@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace SensorSystem.Tests
 {
-    public class SensorDebugOverlayTests
+    public class SensorQAOverlayTests
     {
         // Longer than the collection's 1s scan plus one 0.5s sensor refresh.
         private const float SettleSeconds = 1.8f;
@@ -22,13 +22,15 @@ namespace SensorSystem.Tests
         [SetUp]
         public void SetUp()
         {
-            SensorDebugOverlay.AvailabilityCheck = () => true;
+            SensorQAOverlay.AvailabilityCheck = () => true;
         }
 
         [TearDown]
         public void TearDown()
         {
-            SensorDebugOverlay.AvailabilityCheck = () => Debug.isDebugBuild;
+            SensorQAOverlay.AvailabilityCheck = () => Debug.isDebugBuild;
+            SensorDebugKeys.WasPressedThisFrame = DefaultKeyCheck;
+            SensorQAOverlay.GameVisualsAvailable = () => !Application.isEditor;
 
             foreach (Object created in _created)
             {
@@ -73,17 +75,18 @@ namespace SensorSystem.Tests
             return target;
         }
 
-        private SensorDebugOverlay CreateOverlay()
+        private SensorQAOverlay CreateOverlay(bool includeInReleaseBuilds = false)
         {
             var owner = new GameObject("Test overlay");
             owner.SetActive(false);
-            SensorDebugOverlay overlay = owner.AddComponent<SensorDebugOverlay>();
+            SensorQAOverlay overlay = owner.AddComponent<SensorQAOverlay>();
+            SetField(overlay, "_includeInReleaseBuilds", includeInReleaseBuilds);
             _created.Add(owner);
             owner.SetActive(true);
             return overlay;
         }
 
-        private static IEnumerator WaitForUi(SensorDebugOverlay overlay)
+        private static IEnumerator WaitForUi(SensorQAOverlay overlay)
         {
             float giveUp = Time.time + 3f;
             while (overlay.Panel == null && Time.time < giveUp)
@@ -102,12 +105,182 @@ namespace SensorSystem.Tests
             ((Action)field.GetValue(button.clickable)).Invoke();
         }
 
+        private static readonly Func<KeyCode, bool> DefaultKeyCheck = SensorDebugKeys.WasPressedThisFrame;
+
+        // Pretends the key is pressed for exactly one frame.
+        private static IEnumerator PressKey(KeyCode key)
+        {
+            KeyCode pressed = key;
+            SensorDebugKeys.WasPressedThisFrame = candidate => candidate == pressed;
+            yield return null;
+            SensorDebugKeys.WasPressedThisFrame = _ => false;
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator TheKey_OpensAndClosesThePanel()
+        {
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+            Assert.AreEqual(SensorQAOverlay.OpenMode.ButtonAndKey, overlay.OpenWith);
+            Assert.AreEqual(KeyCode.F1, overlay.ToggleKey);
+
+            yield return PressKey(KeyCode.F1);
+            Assert.IsTrue(overlay.IsOpen);
+
+            yield return PressKey(KeyCode.F2);
+            Assert.IsTrue(overlay.IsOpen, "Another key does nothing.");
+
+            yield return PressKey(KeyCode.F1);
+            Assert.IsFalse(overlay.IsOpen);
+        }
+
+        [UnityTest]
+        public IEnumerator AKeyChangedAtRuntime_IsTheOneUsed()
+        {
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+
+            overlay.ToggleKey = KeyCode.Tab;
+            yield return PressKey(KeyCode.F1);
+            Assert.IsFalse(overlay.IsOpen);
+
+            yield return PressKey(KeyCode.Tab);
+            Assert.IsTrue(overlay.IsOpen);
+        }
+
+        [UnityTest]
+        public IEnumerator ButtonOnly_IgnoresTheKey_AndShowsTheButton()
+        {
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+
+            overlay.OpenWith = SensorQAOverlay.OpenMode.ButtonOnly;
+            yield return PressKey(KeyCode.F1);
+            Assert.IsFalse(overlay.IsOpen);
+            Assert.AreEqual(DisplayStyle.Flex, overlay.ToggleButton.style.display.value);
+
+            Click(overlay.ToggleButton);
+            Assert.IsTrue(overlay.IsOpen);
+        }
+
+        [UnityTest]
+        public IEnumerator KeyOnly_HidesTheButton_AndTheKeyStillWorks()
+        {
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+
+            overlay.OpenWith = SensorQAOverlay.OpenMode.KeyOnly;
+            Assert.AreEqual(DisplayStyle.None, overlay.ToggleButton.style.display.value);
+
+            yield return PressKey(KeyCode.F1);
+            Assert.IsTrue(overlay.IsOpen);
+            Assert.AreEqual(DisplayStyle.None, overlay.ToggleButton.style.display.value, "Stays hidden while open.");
+
+            overlay.OpenWith = SensorQAOverlay.OpenMode.ButtonAndKey;
+            Assert.AreEqual(DisplayStyle.Flex, overlay.ToggleButton.style.display.value);
+        }
+
+        [UnityTest]
+        public IEnumerator InAReleaseBuild_IncludeInReleaseBuilds_KeepsItRunning()
+        {
+            SensorQAOverlay.AvailabilityCheck = () => false;
+
+            SensorQAOverlay overlay = CreateOverlay(includeInReleaseBuilds: true);
+            yield return WaitForUi(overlay);
+
+            Assert.IsTrue(overlay.IsRunning);
+            Assert.IsTrue(SensorDebug.Dispatch(new ToggleOverlayCommand()));
+            Assert.IsTrue(overlay.IsOpen);
+        }
+
+        [UnityTest]
+        public IEnumerator InTheEditor_VisualsAreGizmosOnly_AndThePanelOffersNoSwitch()
+        {
+            // The default: the Editor, where gizmos show the visuals.
+            CreateSensor(new InFrustum { ShowVisual = true });
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+
+            Assert.AreEqual(DisplayStyle.None, overlay.Panel.ShowVisualsToggle.style.display.value);
+            overlay.DrawVisualsInGame = true;
+            yield return null;
+            Assert.AreEqual(0, overlay.VisualLineCount, "Nothing is drawn in the game in the Editor, even when asked.");
+        }
+
+        [UnityTest]
+        public IEnumerator InABuild_VisualsStartOff_AndThePanelSwitchTurnsThemOn()
+        {
+            SensorQAOverlay.GameVisualsAvailable = () => true;
+            CreateSensor(new InFrustum { ShowVisual = true });
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+            yield return null;
+
+            Toggle toggle = overlay.Panel.ShowVisualsToggle;
+            Assert.AreEqual(DisplayStyle.Flex, toggle.style.display.value, "The panel offers the switch in a build.");
+            Assert.IsFalse(toggle.value);
+            Assert.IsFalse(overlay.DrawVisualsInGame);
+            Assert.AreEqual(0, overlay.VisualLineCount, "Off by default.");
+
+            toggle.value = true;
+            yield return null;
+            Assert.IsTrue(overlay.DrawVisualsInGame);
+            Assert.AreEqual(12, overlay.VisualLineCount, "The frustum's twelve edges.");
+
+            toggle.value = false;
+            yield return null;
+            Assert.AreEqual(0, overlay.VisualLineCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Visuals_AreDrawnInTheGame_OnlyForRunningSensors_AndCanBeSwitchedOff()
+        {
+            SensorQAOverlay.GameVisualsAvailable = () => true;
+            Sensor sensor = CreateSensor(new InFrustum { ShowVisual = true });
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+            overlay.DrawVisualsInGame = true;
+            yield return null;
+
+            Assert.AreEqual(12, overlay.VisualLineCount, "The frustum's twelve edges.");
+            Assert.IsTrue(overlay.Panel.ShowVisualsToggle.value, "The switch follows the setting.");
+
+            sensor.enabled = false;
+            yield return null;
+            Assert.AreEqual(0, overlay.VisualLineCount, "A switched-off sensor shows nothing.");
+
+            sensor.enabled = true;
+            yield return null;
+            Assert.AreEqual(12, overlay.VisualLineCount);
+
+            overlay.DrawVisualsInGame = false;
+            yield return null;
+            Assert.AreEqual(0, overlay.VisualLineCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Visuals_FollowEachConditionsShowVisualSwitch()
+        {
+            SensorQAOverlay.GameVisualsAvailable = () => true;
+            Sensor sensor = CreateSensor(new InFrustum { ShowVisual = false });
+            SensorQAOverlay overlay = CreateOverlay();
+            yield return WaitForUi(overlay);
+            overlay.DrawVisualsInGame = true;
+            yield return null;
+            Assert.AreEqual(0, overlay.VisualLineCount);
+
+            ((VisualCondition)sensor.RuntimeRoot).ShowVisual = true;
+            yield return null;
+            Assert.AreEqual(12, overlay.VisualLineCount);
+        }
+
         [UnityTest]
         public IEnumerator InAReleaseBuild_TheOverlaySwitchesItselfOff()
         {
-            SensorDebugOverlay.AvailabilityCheck = () => false;
+            SensorQAOverlay.AvailabilityCheck = () => false;
 
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return null;
             yield return null;
 
@@ -120,7 +293,7 @@ namespace SensorSystem.Tests
         [UnityTest]
         public IEnumerator ToggleCommand_OpensAndClosesThePanel()
         {
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
 
             Assert.IsTrue(overlay.IsRunning);
@@ -139,7 +312,7 @@ namespace SensorSystem.Tests
         [UnityTest]
         public IEnumerator TheOnScreenButton_DispatchesTheSameCommand()
         {
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
 
             Click(overlay.ToggleButton);
@@ -152,7 +325,7 @@ namespace SensorSystem.Tests
         [UnityTest]
         public IEnumerator Disabling_TheOverlay_StopsItListening()
         {
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
             Assert.IsTrue(SensorDebug.HasReceiver);
 
@@ -175,7 +348,7 @@ namespace SensorSystem.Tests
             _created.Add(detectorOwner);
             detectorOwner.SetActive(true);
 
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
 
             SensorDebug.Dispatch(new FocusSensorCommand(second));
@@ -192,7 +365,7 @@ namespace SensorSystem.Tests
         public IEnumerator OpeningTheOverlay_ShowsTheSensorRightAway_EvenAfterClosingAndReopening()
         {
             Sensor sensor = CreateSensor(new InFrustum());
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
 
             SensorDebug.Dispatch(new OpenOverlayCommand());
@@ -217,7 +390,7 @@ namespace SensorSystem.Tests
         {
             CreateTarget("Target", InFront);
             Sensor sensor = CreateSensor(new InFrustum());
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
 
             SensorDebug.Dispatch(new FocusSensorCommand(sensor));
@@ -240,7 +413,7 @@ namespace SensorSystem.Tests
             sensor.OnNewDetectionEvent += _ => events.Add("new");
             sensor.OnLostDetectionEvent += _ => events.Add("lost");
 
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
             SensorDebug.Dispatch(new FocusSensorCommand(sensor));
             yield return new WaitForSeconds(SettleSeconds);
@@ -270,7 +443,7 @@ namespace SensorSystem.Tests
         {
             CreateTarget("Target", InFront);
             Sensor sensor = CreateSensor(new And { Children = new List<Condition> { new IsMoving { MinMovingVelocity = 1000f }, new InFrustum() } });
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
             SensorDebug.Dispatch(new FocusSensorCommand(sensor));
             yield return new WaitForSeconds(SettleSeconds);
@@ -288,7 +461,7 @@ namespace SensorSystem.Tests
         {
             Assert.IsNull(GameObject.Find("EventSystem (sensor debug)"));
 
-            SensorDebugOverlay overlay = CreateOverlay();
+            SensorQAOverlay overlay = CreateOverlay();
             yield return WaitForUi(overlay);
 
             string second = SensorDebugEventSystem.EnsureExists();

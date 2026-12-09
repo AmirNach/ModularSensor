@@ -135,6 +135,7 @@ namespace SensorSystem
         private Coroutine _refreshLoop;
         private bool _hasStarted;
         private bool _isOn;
+        private bool _isRefreshing;
         private bool _warnedAboutMissingId;
         private bool _warnedAboutDuplicateId;
 
@@ -258,7 +259,8 @@ namespace SensorSystem
         {
             if (isEnabled)
             {
-                if (isActiveAndEnabled)
+                // Needs to be enabled to run its loop, and Awake must have succeeded (it fails without settings).
+                if (isActiveAndEnabled && _detectionsCollection != null)
                 {
                     _refreshLoop = StartCoroutine(RefreshLoop());
                 }
@@ -275,8 +277,10 @@ namespace SensorSystem
                 _refreshLoop = null;
             }
 
-            _gained.Clear();
-            _lost.Clear();
+            if (_detectionsCollection == null) return;
+
+            // _gained and _lost are only non-empty when an event handler switched this sensor off in the middle of a
+            // refresh. They are kept, so the conditions still hear about those targets, in order, before the rest is lost.
             _detectionsCollection.RemoveAllItems(_lost);
             NotifyConditions();
             ClearEntries();
@@ -405,6 +409,13 @@ namespace SensorSystem
             float waitSeconds = _settings.RefreshRate;
             var wait = new WaitForSeconds(waitSeconds);
 
+            // Switched off and on again by an event handler during a refresh: let that refresh finish before starting
+            // another, or the new one would rebuild the entries the old one is still walking.
+            if (_isRefreshing)
+            {
+                yield return null;
+            }
+
             while (true)
             {
                 try
@@ -428,9 +439,17 @@ namespace SensorSystem
 
         private void Refresh()
         {
-            using (SensorProfiler.Refresh.Measure())
+            _isRefreshing = true;
+            try
             {
-                RefreshCore();
+                using (SensorProfiler.Refresh.Measure())
+                {
+                    RefreshCore();
+                }
+            }
+            finally
+            {
+                _isRefreshing = false;
             }
         }
 
@@ -704,24 +723,32 @@ namespace SensorSystem
             using (SensorProfiler.Events.Measure()) OnLostDetectionEvent?.Invoke(keyValuePair.Value);
         }
 
-#if UNITY_EDITOR
-        protected virtual void OnDrawGizmos()
+        /// <summary>
+        /// Draws what the conditions with "Show visual" on show: their shapes, and what they drew in the last refresh.
+        /// Lines go through OverlayGizmoMask, so they are gizmos in the editor, or captured for the QA overlay to draw in a build.
+        /// </summary>
+        public void DrawVisuals()
         {
             if (_settings == null) return;
 
             if (_visuals.Count > 0)
             {
                 _visuals.Draw();
-                Gizmos.matrix = Matrix4x4.identity;
             }
 
             // Each condition that has its visual on draws its own shape, in its own color.
             // This runs on every repaint, so while playing it uses the list the sensor already keeps.
             foreach (Condition node in RuntimeRoot != null ? _runtimeNodes : ConditionTree.Flatten(_settings.Root))
             {
-                Gizmos.color = node is VisualCondition visual ? visual.GizmoColor : Color.white;
+                OverlayGizmoMask.SetColor(node is VisualCondition visual ? visual.GizmoColor : Color.white);
                 node.DrawGizmos(transform, ContextCamera);
             }
+        }
+
+#if UNITY_EDITOR
+        protected virtual void OnDrawGizmos()
+        {
+            DrawVisuals();
             Gizmos.matrix = Matrix4x4.identity;
         }
 #endif

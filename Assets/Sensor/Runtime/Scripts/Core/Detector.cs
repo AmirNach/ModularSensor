@@ -60,12 +60,22 @@ namespace SensorSystem
         {
             if (isEnabled)
             {
-                RegisterSensorEvents();
+                // Needs to be enabled, and Awake must have succeeded (it fails without settings).
+                if (isActiveAndEnabled && _allDetectedObjects != null)
+                {
+                    RegisterSensorEvents();
+                }
+                else
+                {
+                    _isOn = false;
+                }
+                return;
             }
-            else
-            {
-                UnregisterSensorEvents();
-            }
+
+            UnregisterSensorEvents();
+            // It no longer hears from its sensors, so what it detected would go stale. Report it lost; switching back
+            // on catches up on what the sensors still detect.
+            _allDetectedObjects?.RemoveAllItems();
         }
 
         public void ResetToDefault()
@@ -104,8 +114,8 @@ namespace SensorSystem
             if (_allDetectedObjects == null) return;
 
             // Sensors report their losses while still subscribed, which empties the collection in order.
+            // Switching off then reports anything left.
             SetSensorsEnabled(false);
-            _allDetectedObjects.RemoveAllItems();
             IsOn = false;
         }
 

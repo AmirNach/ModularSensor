@@ -15,7 +15,7 @@ namespace SensorSystem
         /// <summary>How much fainter a visual is when the object failed the condition.</summary>
         public const float FailedAlpha = 0.35f;
 
-        [Tooltip("Debug: draw what this condition did for each object. Shown as gizmos, so the Game view needs its Gizmos button on. With an object picked in the QA overlay, only that object is drawn.")]
+        [Tooltip("Debug: draw what this condition did for each object. In the Editor it is drawn as gizmos. In a build it is drawn in the game when Show Visuals In Game is on in the Sensor QA Overlay panel. With an object picked in the QA overlay, only that object is drawn.")]
         public bool ShowVisual;
 
         [Tooltip("The color of this condition's visual. Objects that failed the condition are drawn fainter.")]
